@@ -5,13 +5,16 @@ import com.github.darksoulq.abyssallib.common.database.relational.AbstractDataba
 import java.io.File;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
  * A SQLite database implementation that manages the file lifecycle and connection state.
- * It uses a cached thread pool for asynchronous operations and enforces foreign key constraints by default.
+ * It uses one background thread for asynchronous operations (ATDisc: was an unlimited thread pool) and enforces foreign key constraints by default.
  */
 public class Database extends AbstractDatabase {
     /**
@@ -24,13 +27,27 @@ public class Database extends AbstractDatabase {
     private Connection connection;
 
     /**
-     * Constructs a new Database instance and initializes a cached thread pool for async tasks.
+     * Constructs a new Database instance and its background thread for async tasks.
      *
      * @param file The {@link File} representing the SQLite database storage.
      */
     public Database(File file) {
-        super(Executors.newCachedThreadPool());
+        super(singleThread(file.getName())); // ATDisc: was Executors.newCachedThreadPool(), which has no upper limit
         this.file = file;
+    }
+
+    /**
+     * ATDisc: one thread per database, which ends after a minute without work. SQLite writes one thing at a time
+     * anyway, so more threads only wait for each other. It also keeps writes in the order they were made.
+     *
+     * @param name The database's file name, for the thread's name.
+     * @return The executor.
+     */
+    private static ExecutorService singleThread(String name) {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 60, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+            task -> new Thread(task, "AbyssalLib-DB-" + name));
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
     }
 
     /**
@@ -50,10 +67,12 @@ public class Database extends AbstractDatabase {
      * @throws Exception If a database access error occurs during closure.
      */
     public void disconnect() throws Exception {
+        // ATDisc: finish the waiting writes first (was: close the connection, then stop the pool)
+        asyncPool.shutdown();
+        if (!asyncPool.awaitTermination(15, TimeUnit.SECONDS)) asyncPool.shutdownNow();
         if (connection != null && !connection.isClosed()) {
             connection.close();
         }
-        asyncPool.shutdown();
     }
 
     /**

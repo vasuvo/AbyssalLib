@@ -48,6 +48,17 @@ public class PlayerStatistics {
     }
 
     /**
+     * ATDisc: finishes the waiting writes and closes the database when the server stops.
+     */
+    public static void shutdown() {
+        try {
+            DATABASE.disconnect();
+        } catch (Exception e) {
+            AbyssalLib.LOGGER.warning("Failed to close the statistics database: " + e.getMessage());
+        }
+    }
+
+    /**
      * Retrieves the statistics cache wrapper for a specific player.
      *
      * @param player The Bukkit player.

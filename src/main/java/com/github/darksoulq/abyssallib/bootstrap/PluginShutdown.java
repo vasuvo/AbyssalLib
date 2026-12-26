@@ -4,6 +4,7 @@ import com.github.darksoulq.abyssallib.AbyssalLib;
 import com.github.darksoulq.abyssallib.common.energy.EnergyNetwork;
 import com.github.darksoulq.abyssallib.world.block.internal.BlockManager;
 import com.github.darksoulq.abyssallib.world.data.attribute.EntityAttributes;
+import com.github.darksoulq.abyssallib.world.data.statistic.PlayerStatistics;
 
 public final class PluginShutdown {
 
@@ -11,6 +12,7 @@ public final class PluginShutdown {
         BlockManager.shutdown();
         EnergyNetwork.save();
         EntityAttributes.unloadAll();
+        PlayerStatistics.shutdown(); // ATDisc: writes can be waiting, so finish them
 
         if (AbyssalLib.PACK_SERVER != null && AbyssalLib.PACK_SERVER.isEnabled()) {
             AbyssalLib.PACK_SERVER.stop();
